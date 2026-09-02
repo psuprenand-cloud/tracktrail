@@ -212,6 +212,26 @@ export default function Home() {
           </View>
           <Ionicons name="chevron-forward" size={22} color={theme.color.brand} />
         </Pressable>
+
+        {/* Team + Recap + Import cards */}
+        <View style={styles.twoCol}>
+          <Pressable style={styles.miniCard} onPress={() => router.push("/team")} testID="home-team-card">
+            <Ionicons name="people" size={22} color={theme.color.brand} />
+            <Text style={styles.miniTitle}>Team</Text>
+            <Text style={styles.miniSub}>Invite teammates & compare PRs</Text>
+          </Pressable>
+          <Pressable style={styles.miniCard} onPress={() => router.push("/recap")} testID="home-recap-card">
+            <Ionicons name="ribbon" size={22} color={theme.color.brand} />
+            <Text style={styles.miniTitle}>Season Recap</Text>
+            <Text style={styles.miniSub}>AI-written shareable highlight card</Text>
+          </Pressable>
+        </View>
+        {(user?.milesplit_url || user?.athletic_net_url) ? (
+          <Pressable style={styles.importCta} onPress={() => router.push("/import")} testID="home-import-cta">
+            <Ionicons name="cloud-download" size={20} color={theme.color.onBrand} />
+            <Text style={styles.importText}>AUTO IMPORT FROM YOUR LINKED PROFILE</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -314,4 +334,18 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.brand,
   },
   linkedPillText: { color: theme.color.onBrand, fontSize: 11, fontWeight: "800" },
+  twoCol: { flexDirection: "row", gap: 8, paddingHorizontal: theme.spacing.lg, marginTop: theme.spacing.md },
+  miniCard: {
+    flex: 1, padding: theme.spacing.md, borderRadius: theme.radius.md,
+    backgroundColor: theme.color.surfaceSecondary, borderWidth: 1, borderColor: theme.color.border,
+    gap: 4,
+  },
+  miniTitle: { color: theme.color.onSurface, fontSize: 15, fontWeight: "800", marginTop: 4 },
+  miniSub: { color: theme.color.onSurfaceSecondary, fontSize: 11 },
+  importCta: {
+    marginHorizontal: theme.spacing.lg, marginTop: theme.spacing.md,
+    height: 48, borderRadius: theme.radius.md, backgroundColor: theme.color.brand,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+  },
+  importText: { color: theme.color.onBrand, fontWeight: "900", letterSpacing: 1, fontSize: 12 },
 });

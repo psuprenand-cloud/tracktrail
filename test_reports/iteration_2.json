@@ -1,0 +1,42 @@
+{
+  "summary": "Ran iteration-2 add-on suite ONLY (import/preview + import/confirm, teams CRUD + roster + leave, season recap) against public EXPO_PUBLIC_BACKEND_URL. Reused seeded primary session (test-token-abc / user_test_abc123) and directly seeded a secondary user + session (test-token-second-xyz / user_test_second_xyz) via pymongo to validate roster 403. 13/13 tests passing in 10.4s. Claude Sonnet 5 recap narrative returned within ~5-6s with the required headline/body/hashtag fields.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/import/preview (athleticnet)", "issue": "Uses _scrape_milesplit for athleticnet as well; the parser is milesplit-shaped so athleticnet URLs will almost always fall through to the ok:false path. Accepted by spec ('best-effort scrape then confirm'), but consider a dedicated athletic.net parser or explicit note in the reason string."},
+      {"endpoint": "POST /api/import/confirm", "issue": "Silently skips malformed race entries (bare try/except: continue) and does not report which ones failed. Consider returning a 'skipped' count or list of errors so the client can surface a warning."},
+      {"endpoint": "POST /api/teams/{team_id}/leave", "issue": "Owner can leave their own team, orphaning it (still visible via code join, no owner rotation). Not tested by spec but flagged for product review."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_addons_iter2.py",
+    "/app/test_reports/pytest/iter2_results.xml"
+  ],
+  "action_items": [
+    "Optional: return skipped/failed-item details from POST /api/import/confirm instead of silently swallowing errors.",
+    "Optional: add a dedicated athletic.net parser (currently reuses the milesplit parser).",
+    "Optional: prevent team owner from leaving without transferring ownership, or auto-delete the team when the last member leaves."
+  ],
+  "critical_code_review_comments": [
+    "server.py grew to ~1013 lines with the new endpoints — now exceeds the 700-line threshold. Recommend splitting into modules: auth.py, races.py, teams.py, imports.py, recap.py, ai.py (forecast + avatar), storage.py.",
+    "_scrape_milesplit runs synchronous requests.get inside run_in_threadpool — correct, but a 15s timeout with no retries means a slow site can consume a worker; consider capping retries=0 and lowering timeout for user-facing preview.",
+    "team_roster does N+1 Mongo queries (one users.find_one + one races.find per member). Fine at small scale but should batch with $in queries once teams grow beyond ~50 members.",
+    "recap fallback narrative uses a static hashtag/headline if the LLM call raises — good defensive behavior."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_addons_iter2.py (new)",
+    "/app/test_reports/pytest/iter2_results.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "N/A (backend-only run)"},
+  "seed_data_creation": "Reused iteration-1 user (user_test_abc123 / test-token-abc). Additionally upserted a secondary user user_test_second_xyz with session test-token-second-xyz for the roster-403 case. Seeded one baseline race (1600m, 4:35.50, TEST_Baseline Meet) so recap has data. All test data prefixed TEST_ and cleaned in the module teardown fixture; milesplit_url/athletic_net_url unset from primary user on teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration-1 file /app/backend/tests/test_tracktrail.py wipes races for user_test_abc123 in its session-scoped fixture — run iter2 in a separate pytest invocation OR rely on iter2's own module fixture which re-seeds a baseline race. Public base URL from /app/frontend/.env EXPO_PUBLIC_BACKEND_URL. Secondary token (test-token-second-xyz) is created idempotently by the module fixture. Recap Claude call completed in ~5s during this run; allow up to 60s per spec.",
+  "rca_of_issue": "N/A — all new endpoints returned expected status codes and payloads. Import preview against fl.milesplit.com/athletes/12345 returned ok:false with a human-readable reason (the site 403s or serves an SPA shell to non-browser UAs, and the parser found no <table><tr> matches) — this is one of the two spec-accepted outcomes."
+}

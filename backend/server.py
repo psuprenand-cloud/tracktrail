@@ -499,6 +499,332 @@ async def avatar_generate(body: AvatarGenIn, authorization: Optional[str] = Head
     return {"avatar_path": path}
 
 
+# ---------- Import from MileSplit / Athletic.net ----------
+IMPORT_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+)
+
+
+def _parse_time_to_seconds(text: str) -> Optional[float]:
+    import re as _re
+    text = text.strip()
+    # MM:SS.ms or SS.ms
+    m = _re.match(r"^(\d{1,2}):(\d{1,2}(?:\.\d{1,3})?)$", text)
+    if m:
+        return int(m.group(1)) * 60 + float(m.group(2))
+    m = _re.match(r"^(\d{1,3}(?:\.\d{1,3})?)$", text)
+    if m:
+        return float(m.group(1))
+    return None
+
+
+def _normalize_event(text: str) -> Optional[str]:
+    t = text.strip().lower().replace(" ", "")
+    if "5k" in t or "5000" in t:
+        return "5K"
+    if "3200" in t or "2mile" in t:
+        return "3200m"
+    if "3000" in t or "3k" in t:
+        return "3000m"
+    if "1600" in t or "mile" in t:
+        return "1600m"
+    if "800" in t:
+        return "800m"
+    if "400" in t:
+        return "400m"
+    if "200" in t:
+        return "200m"
+    if "100" in t:
+        return "100m"
+    return None
+
+
+class ImportIn(BaseModel):
+    source: str  # "milesplit" | "athleticnet"
+
+
+class ImportConfirmIn(BaseModel):
+    races: List[dict]  # list of {event, time_seconds, time_display, meet_name, date}
+
+
+def _scrape_milesplit(url: str) -> dict:
+    import re as _re
+    from bs4 import BeautifulSoup
+    r = requests.get(url, headers={"User-Agent": IMPORT_UA, "Accept-Language": "en-US"}, timeout=15)
+    if r.status_code >= 400:
+        return {"blocked": True, "status": r.status_code, "races": []}
+    soup = BeautifulSoup(r.text, "lxml")
+    races: list = []
+    # Look for table rows containing an event name and a time-looking string
+    for row in soup.select("table tr"):
+        cells = [c.get_text(" ", strip=True) for c in row.find_all(["td", "th"])]
+        if len(cells) < 2:
+            continue
+        event = None
+        t_sec = None
+        t_disp = None
+        meet = None
+        date = None
+        for c in cells:
+            if event is None:
+                ev = _normalize_event(c)
+                if ev:
+                    event = ev
+                    continue
+            if t_sec is None:
+                sec = _parse_time_to_seconds(c)
+                if sec and 9 < sec < 60 * 60:
+                    t_sec = sec
+                    t_disp = c.strip()
+                    continue
+            if date is None and _re.search(r"\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}", c):
+                date = c.strip()
+                continue
+            if meet is None and len(c) > 4 and not _parse_time_to_seconds(c):
+                meet = c.strip()
+        if event and t_sec:
+            races.append({
+                "event": event,
+                "time_seconds": t_sec,
+                "time_display": t_disp or "",
+                "meet_name": (meet or "MileSplit Import")[:80],
+                "date": date or "",
+            })
+    return {"blocked": False, "status": r.status_code, "races": races[:50]}
+
+
+@api_router.post("/import/preview")
+async def import_preview(body: ImportIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    url = None
+    if body.source == "milesplit":
+        url = user.get("milesplit_url")
+    elif body.source == "athleticnet":
+        url = user.get("athletic_net_url")
+    if not url:
+        raise HTTPException(status_code=400, detail=f"No {body.source} URL set. Add it in Edit Profile first.")
+    try:
+        data = await run_in_threadpool(_scrape_milesplit, url)
+    except Exception as e:  # noqa: BLE001
+        logger.exception("Scrape failed")
+        raise HTTPException(status_code=502, detail=f"Fetch failed: {e}")
+    if data.get("blocked") or not data.get("races"):
+        return {
+            "ok": False,
+            "reason": (
+                f"{body.source.title()} returned {data.get('status')} or no parseable races. "
+                "This site blocks automated fetches or the page layout changed. "
+                "For now, add races manually — a paid scraping service will enable weekly auto-sync."
+            ),
+            "races": [],
+        }
+    return {"ok": True, "races": data["races"], "count": len(data["races"])}
+
+
+@api_router.post("/import/confirm")
+async def import_confirm(body: ImportConfirmIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    inserted = 0
+    for r in body.races:
+        try:
+            race = Race(
+                user_id=user["user_id"],
+                event=r["event"],
+                time_seconds=float(r["time_seconds"]),
+                time_display=r.get("time_display") or str(r["time_seconds"]),
+                meet_name=r.get("meet_name") or "Imported",
+                date=r.get("date") or "",
+            )
+            await db.races.insert_one(race.dict())
+            inserted += 1
+        except Exception:
+            continue
+    return {"inserted": inserted}
+
+
+# ---------- Teams ----------
+class TeamCreate(BaseModel):
+    name: str
+
+
+class TeamJoin(BaseModel):
+    code: str
+
+
+def _team_code() -> str:
+    import random
+    import string
+    return "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+
+
+@api_router.post("/teams")
+async def create_team(body: TeamCreate, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="Team name required")
+    # generate unique code
+    for _ in range(10):
+        code = _team_code()
+        if not await db.teams.find_one({"code": code}):
+            break
+    team = {
+        "team_id": f"team_{uuid.uuid4().hex[:10]}",
+        "name": body.name.strip()[:60],
+        "code": code,
+        "owner_id": user["user_id"],
+        "created_at": now_utc(),
+    }
+    await db.teams.insert_one(team.copy())
+    await db.team_members.insert_one({
+        "team_id": team["team_id"],
+        "user_id": user["user_id"],
+        "joined_at": now_utc(),
+    })
+    team.pop("_id", None)
+    return {"team": team}
+
+
+@api_router.post("/teams/join")
+async def join_team(body: TeamJoin, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    code = body.code.strip().upper()
+    team = await db.teams.find_one({"code": code}, {"_id": 0})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found. Check the code.")
+    existing = await db.team_members.find_one({"team_id": team["team_id"], "user_id": user["user_id"]})
+    if not existing:
+        await db.team_members.insert_one({
+            "team_id": team["team_id"],
+            "user_id": user["user_id"],
+            "joined_at": now_utc(),
+        })
+    return {"team": team}
+
+
+@api_router.get("/teams/me")
+async def my_teams(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    memberships = await db.team_members.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
+    team_ids = [m["team_id"] for m in memberships]
+    teams = await db.teams.find({"team_id": {"$in": team_ids}}, {"_id": 0}).to_list(50)
+    return {"teams": teams}
+
+
+@api_router.get("/teams/{team_id}/roster")
+async def team_roster(team_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    membership = await db.team_members.find_one({"team_id": team_id, "user_id": user["user_id"]})
+    if not membership:
+        raise HTTPException(status_code=403, detail="Not a member of this team")
+    team = await db.teams.find_one({"team_id": team_id}, {"_id": 0})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    members = await db.team_members.find({"team_id": team_id}, {"_id": 0}).to_list(200)
+    roster = []
+    for m in members:
+        u = await db.users.find_one({"user_id": m["user_id"]}, {"_id": 0})
+        if not u:
+            continue
+        # compute PRs
+        races = await db.races.find({"user_id": m["user_id"]}, {"_id": 0}).to_list(1000)
+        prs: dict = {}
+        for r in races:
+            ev = r["event"]
+            if ev not in prs or r["time_seconds"] < prs[ev]["time_seconds"]:
+                prs[ev] = {"time_seconds": r["time_seconds"], "time_display": r["time_display"]}
+        roster.append({
+            "user_id": u["user_id"],
+            "name": u["name"] + (" (You)" if u["user_id"] == user["user_id"] else ""),
+            "avatar_url": u.get("avatar_url"),
+            "grade": u.get("grade"),
+            "prs": prs,
+        })
+    return {"team": team, "roster": roster}
+
+
+@api_router.post("/teams/{team_id}/leave")
+async def leave_team(team_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    await db.team_members.delete_one({"team_id": team_id, "user_id": user["user_id"]})
+    return {"ok": True}
+
+
+# ---------- Season Recap ----------
+@api_router.get("/recap/me")
+async def season_recap(year: Optional[int] = None, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    races = await db.races.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    if not races:
+        raise HTTPException(status_code=400, detail="No races yet. Log a few, then check back.")
+
+    target_year = year or now_utc().year
+    year_races = [r for r in races if str(r.get("date") or "").startswith(str(target_year))]
+    # Fallback: if no races match the year filter, use ALL races
+    working = year_races if year_races else races
+
+    # Aggregate PRs
+    prs: dict = {}
+    for r in working:
+        ev = r["event"]
+        if ev not in prs or r["time_seconds"] < prs[ev]["time_seconds"]:
+            prs[ev] = r
+
+    # biggest improvement: for each event, first vs best (by date sort)
+    improvements = {}
+    for ev in prs.keys():
+        ev_races = sorted([r for r in working if r["event"] == ev], key=lambda x: x.get("date") or "")
+        if len(ev_races) >= 2:
+            delta = ev_races[0]["time_seconds"] - prs[ev]["time_seconds"]
+            if delta > 0:
+                improvements[ev] = {
+                    "seconds_dropped": round(delta, 2),
+                    "from": ev_races[0]["time_display"],
+                    "to": prs[ev]["time_display"],
+                }
+
+    stats = {
+        "year": target_year if year_races else "All-Time",
+        "total_races": len(working),
+        "events_run": len(prs),
+        "prs": {ev: v["time_display"] for ev, v in prs.items()},
+        "improvements": improvements,
+    }
+
+    # AI narrative
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    system = (
+        "You are an energetic sports commentator writing a short, celebratory season recap "
+        "for a middle/high-school runner. Age-appropriate, uplifting, real. Return JSON only: "
+        "{headline: string (max 8 words, ALL CAPS ok), body: string (2-3 sentences), hashtag: string starting with #}."
+    )
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"recap_{user['user_id']}_{uuid.uuid4().hex[:6]}",
+        system_message=system,
+    ).with_model("anthropic", "claude-sonnet-5")
+    prompt = (
+        f"Athlete: {user['name']}, grade {user.get('grade') or 'HS'}, {user.get('school') or ''}.\n"
+        f"Season: {stats['year']}. Total races: {stats['total_races']}. Events: {stats['events_run']}.\n"
+        f"PRs: {stats['prs']}\n"
+        f"Improvements (seconds dropped): {stats['improvements']}\n\n"
+        "Write ONLY the JSON."
+    )
+    narrative = {"headline": "STRONG SEASON", "body": "You showed up and put in the work. Keep pushing.", "hashtag": "#TrackTrail"}
+    try:
+        resp = await chat.send_message(UserMessage(text=prompt))
+        text = resp if isinstance(resp, str) else str(resp)
+        import json as _json
+        import re as _re
+        m = _re.search(r"\{.*\}", text, _re.DOTALL)
+        if m:
+            narrative = _json.loads(m.group(0))
+    except Exception:
+        logger.exception("recap narrative failed")
+
+    return {"stats": stats, "narrative": narrative}
+
+
 # ---------- Object storage ----------
 def init_storage():
     global storage_key
@@ -672,6 +998,8 @@ async def startup_event():
     await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
     await db.races.create_index([("user_id", 1), ("event", 1)])
     await db.seed_athletes.create_index([("event", 1), ("state", 1), ("gender", 1)])
+    await db.teams.create_index("code", unique=True)
+    await db.team_members.create_index([("team_id", 1), ("user_id", 1)])
     await seed_data()
     try:
         await run_in_threadpool(init_storage)

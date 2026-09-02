@@ -45,6 +45,9 @@ function AuthGate() {
       <Stack.Screen name="recruitment" />
       <Stack.Screen name="avatar-create" options={{ presentation: "modal" }} />
       <Stack.Screen name="edit-profile" options={{ presentation: "modal" }} />
+      <Stack.Screen name="import" options={{ presentation: "modal" }} />
+      <Stack.Screen name="team" />
+      <Stack.Screen name="recap" options={{ presentation: "modal" }} />
     </Stack>
   );
 }

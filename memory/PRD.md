@@ -8,13 +8,16 @@ Athletes ages 11–18 (grades 6–12). Age-appropriate UI. Parents may co-manage
 
 ## Features (v1)
 - **Sign in with Google** (Emergent managed OAuth, no keys required).
-- **Profile**: name, grade, school, county, state, region, gender. AI avatar (Gemini Nano Banana headshot from selfie + kit/background attributes).
-- **Log Race**: event (100m…5K), time (MM:SS.ss), meet name, date, place, selfie photo. Upload to Emergent Object Storage.
+- **Profile**: name, grade, school, county, state, region, gender, MileSplit / Athletic.net / Strava URLs. AI avatar (Gemini Nano Banana headshot from selfie + kit/background attributes).
+- **Log Race**: event (100m … 5K, incl. 3K), time (MM:SS.ss), meet name, date, place, selfie photo. Upload to Emergent Object Storage.
+- **Auto Import**: fetch races from the athlete's linked MileSplit / Athletic.net URL via server-side scrape (best-effort, gracefully falls back with a clear message if blocked). User previews & confirms which rows to save.
 - **PRs**: auto-computed per event on the Home dashboard bento grid.
 - **Rankings**: county / region / state / national leaderboard per event using a seeded demo athlete database + real user PRs.
-- **Goals & Trajectory**: enter target time & date, see 6-step linear trajectory chart (react-native-gifted-charts).
-- **AI Recruitment Forecast**: Claude Sonnet 5 (via Emergent LLM key) returns JSON with D1/D2/D3 fit %, tier, example schools, next milestone.
-- **Share to Instagram / Facebook**: native share sheet with selfie & auto-generated caption (real OAuth posting requires Meta approval — future).
+- **Goals & Trajectory**: enter target time & date, see 7-point linear trajectory chart.
+- **AI Recruitment Forecast**: Claude Sonnet 5 returns D1/D2/D3 fit %, tier, example schools, next milestone.
+- **Team Roster**: create a team (6-char code), teammates join with the code, everyone's PRs compared side-by-side per event.
+- **Season Recap**: aggregate season stats (races, events, PR improvements) + AI-written headline/body, wrapped in a shareable card that exports via the native share sheet.
+- **Share to Instagram / Facebook**: native share sheet with selfie & auto-generated caption.
 
 ## Data sources
 - **Seeded demo athletes DB** (`db.seed_athletes`) drives rankings for MVP.
