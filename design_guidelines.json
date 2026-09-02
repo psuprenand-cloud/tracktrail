@@ -1,0 +1,173 @@
+{
+  "app_name": "TrackTrail",
+  "personality": "7 Dark-First Utility",
+  "personality_one_liner": "A high-energy, dark-first tactical dashboard built for Gen-Z track athletes, using deep charcoal backgrounds and an electric coral accent to make performance metrics feel fast, cinematic, and highly shareable.",
+  "color": {
+    "surface": "#0D0E12",
+    "onSurface": "#F2F4F7",
+    "surfaceSecondary": "#1A1D24",
+    "onSurfaceSecondary": "#98A2B3",
+    "surfaceTertiary": "#22262F",
+    "onSurfaceTertiary": "#D0D5DD",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#0D0E12",
+    "brand": "#FF4A22",
+    "brandPrimary": "#FF4A22",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#FF7A59",
+    "onBrandSecondary": "#0D0E12",
+    "brandTertiary": "rgba(255, 74, 34, 0.12)",
+    "onBrandTertiary": "#FF7A59",
+    "success": "#32D583",
+    "onSuccess": "#000000",
+    "warning": "#FDB022",
+    "onWarning": "#000000",
+    "error": "#F04438",
+    "onError": "#FFFFFF",
+    "info": "#2E90FA",
+    "onInfo": "#FFFFFF",
+    "border": "#22262F",
+    "borderStrong": "#333945",
+    "divider": "#1A1D24"
+  },
+  "typography": {
+    "displayFontFamily": "Barlow Condensed",
+    "textFontFamily": "Manrope",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Use tight padding (sm/md) within stat blocks to group related metrics closely, and larger margins (lg) between distinct bento-box sections to maintain layout breathing room.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": false,
+    "do's": ["Use solid surfaceSecondary and surfaceTertiary instead of glass to maintain high contrast and utility for data-dense screens."],
+    "dont's": ["Do not use blur or glass on dashboards, stat blocks, or metric cards; clarity beats aesthetics here."]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home Dashboard",
+      "purpose": "A live-command center showing the athlete's latest PRs, weekly mileage, and current challenge progress.",
+      "states": {
+        "loading": "Skeleton bento-box grid pulsing subtly",
+        "empty": "No races logged yet. 'Start your season' illustration with an energetic 'Log Race' primary CTA.",
+        "error": "Failed to load stats. 'Refresh' button."
+      },
+      "layout": "Use a bento-box grid. Top: A featured hero card with a cinematic track photo overlay, showcasing the latest logged race and time. Below: Stacked, modular tiles showing current season trajectory, PRs by event, and quick-glance ranks. Use huge, condensed numerals (Barlow Condensed) for the times."
+    },
+    {
+      "name": "Log Race Modal",
+      "purpose": "A high-energy, frictionless flow to enter a new race result and attach a selfie for social sharing.",
+      "states": {
+        "loading": "Spinner during save/upload",
+        "empty": "N/A",
+        "error": "Failed to save race."
+      },
+      "layout": "Full-screen modal. Big inputs for time (MM:SS:ms). Camera integration for the selfie, transforming the final result into an 'Instagram-ready' dynamic share card with their stats overlaid on the photo using a dark gradient scrim."
+    },
+    {
+      "name": "Rankings",
+      "purpose": "Leaderboards showing the athlete's standing across county, region, state, and national tiers.",
+      "states": {
+        "loading": "Skeleton list of rows",
+        "empty": "Run a race to get ranked.",
+        "error": "Unable to fetch rankings."
+      },
+      "layout": "Sticky segmented control at the top to toggle between County/Region/State/Natl. List layout below with dense, easily scannable rows. The athlete's own row should be highlighted with surfaceTertiary and a brand-colored accent border."
+    },
+    {
+      "name": "Goals & Trajectory",
+      "purpose": "Enter a target PR and see an AI-generated trajectory chart on what it takes to hit it.",
+      "states": {
+        "loading": "Chart drawing animation",
+        "empty": "Set your first goal.",
+        "error": "Data unavailable."
+      },
+      "layout": "Interactive chart taking up the top half. Bottom half is a stacked list of upcoming milestones or required pace splits. Deep obsidian background allows the electric coral chart line to pop brightly."
+    },
+    {
+      "name": "Recruitment Forecast",
+      "purpose": "AI analysis projecting the athlete's fit for D1, D2, or D3 college programs based on current PRs.",
+      "states": {
+        "loading": "Analyzing stats...",
+        "empty": "Log more times to unlock AI forecast.",
+        "error": "Unable to load forecast."
+      },
+      "layout": "Cinematic header (college stadium background with heavy top-to-bottom dark scrim). Split panel showing D1, D2, D3 matching percentages using progress rings. Tap a tier to expand the narrative text."
+    },
+    {
+      "name": "Profile",
+      "purpose": "Athlete identity, AI-generated headshot, and basic school details.",
+      "states": {
+        "loading": "Avatar skeleton",
+        "empty": "Setup profile.",
+        "error": "Unable to load profile."
+      },
+      "layout": "Large circular avatar at the top (AI headshot). Clean, form-like readout of Grade, School, County. Sticky 'Edit Profile' button at the bottom."
+    }
+  ],
+  "images": {
+    "hero_stadium": {
+      "url": "https://images.unsplash.com/photo-1762010297288-ca543e4f0909?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxydW5uaW5nJTIwdHJhY2slMjBzdGFkaXVtJTIwbGlnaHRzJTIwY2luZW1hdGljfGVufDB8fHx8MTc4ODM1MDg5NHww&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1762010297288-ca543e4f0909?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxydW5uaW5nJTIwdHJhY2slMjBzdGFkaXVtJTIwbGlnaHRzJTIwY2luZW1hdGljfGVufDB8fHx8MTc4ODM1MDg5NHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Athletes running on a track at a stadium under cinematic lights"
+    },
+    "athlete_avatar_fallback": {
+      "url": "https://images.unsplash.com/photo-1589492342521-1cc18248fffc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MDV8MHwxfHNlYXJjaHwxfHxHZW4teiUyMGhpZ2glMjBzY2hvb2wlMjBydW5uZXIlMjBzZWxmaWUlMjB0cmFjayUyMGFuZCUyMGZpZWxkfGVufDB8fHx8MTc4ODM1MDg5NHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Gen-Z high school runner selfie on track"
+    },
+    "college_recruitment_bg": {
+      "url": "https://images.unsplash.com/photo-1549896869-ca27eeffe4fb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxyZWQlMjBydW5uaW5nJTIwdHJhY2slMjBsYW5lcyUyMGF0aGxldGljfGVufDB8fHx8MTc4ODM1MDkyOXww&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1549896869-ca27eeffe4fb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxyZWQlMjBydW5uaW5nJTIwdHJhY2slMjBsYW5lcyUyMGF0aGxldGljfGVufDB8fHx8MTc4ODM1MDkyOXww&ixlib=rb-4.1.0&q=85",
+      "alt": "Red running track lanes"
+    }
+  },
+  "haptics": {
+    "log_race_save": "success",
+    "tab_switch": "light",
+    "rank_tier_toggle": "selection",
+    "goal_slider_adjust": "selection"
+  },
+  "instructions_to_main_agent": [
+    "Design follows '7 Dark-First Utility' with a Deep Obsidian background and Electric Coral accents to evoke an energetic, Gen-Z athletic vibe.",
+    "Do not use gradients or blur on standard data cards; keep the contrast high with solid surfaceSecondary (#1A1D24).",
+    "Any text overlaid on image backgrounds (like the Hero card or Share card) MUST have a heavy vertical top-to-bottom dark gradient scrim (transparent to ≥70% surfaceInverse) to guarantee contrast.",
+    "Use 'Barlow Condensed' for all large stats, times, and headings to give the UI a tactical, performance-watch feel. Use 'Manrope' for body text and labels.",
+    "Implement the 'Log Race' result as an Instagram-ready 'Share Card' with the selfie serving as the base image, overlaid with a dark scrim, huge condensed time stats, and the app's wordmark.",
+    "Avoid standard AI-looking neon purples or blues. Adhere strictly to the Coral/Orange and Deep Grey/Black palette provided.",
+    "Layout should utilize a bento-box structure on the dashboard—avoid endless scrolling lists in favor of tight, glanceable metric clusters."
+  ]
+}
