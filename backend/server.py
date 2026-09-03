@@ -68,6 +68,7 @@ class User(BaseModel):
     milesplit_url: Optional[str] = None
     athletic_net_url: Optional[str] = None
     strava_url: Optional[str] = None
+    role: str = "athlete"  # "athlete" | "coach"
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -83,6 +84,7 @@ class UserUpdate(BaseModel):
     milesplit_url: Optional[str] = None
     athletic_net_url: Optional[str] = None
     strava_url: Optional[str] = None
+    role: Optional[str] = None
 
 
 class Race(BaseModel):
@@ -232,6 +234,43 @@ async def update_user(body: UserUpdate, authorization: Optional[str] = Header(No
 
 
 # ---------- Races ----------
+async def _generate_rival_alerts(user: dict, race: dict) -> int:
+    """Find rivals in same county+event+gender whose PR is slower than this new time.
+    Ping THEM that a rival just went faster than their PR.
+    Returns number of alerts inserted."""
+    if not user.get("county"):
+        return 0
+    # find other users in same county/gender
+    filt = {"county": user["county"], "user_id": {"$ne": user["user_id"]}}
+    if user.get("gender"):
+        filt["gender"] = user["gender"]
+    inserted = 0
+    async for other in db.users.find(filt, {"_id": 0}):
+        # their PR for this event
+        best = await db.races.find(
+            {"user_id": other["user_id"], "event": race["event"]}, {"_id": 0}
+        ).sort("time_seconds", 1).to_list(1)
+        if not best:
+            continue
+        if race["time_seconds"] < best[0]["time_seconds"]:
+            await db.rival_alerts.insert_one({
+                "alert_id": uuid.uuid4().hex,
+                "user_id": other["user_id"],
+                "rival_user_id": user["user_id"],
+                "rival_name": user["name"],
+                "event": race["event"],
+                "rival_time_seconds": race["time_seconds"],
+                "rival_time_display": race["time_display"],
+                "your_time_display": best[0]["time_display"],
+                "county": user["county"],
+                "meet_name": race.get("meet_name"),
+                "read": False,
+                "created_at": now_utc(),
+            })
+            inserted += 1
+    return inserted
+
+
 @api_router.post("/races")
 async def create_race(body: RaceCreate, authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
@@ -239,6 +278,11 @@ async def create_race(body: RaceCreate, authorization: Optional[str] = Header(No
     doc = race.dict()
     await db.races.insert_one(doc.copy())
     doc.pop("_id", None)
+    # fire-and-forget rival alerts
+    try:
+        await _generate_rival_alerts(user, doc)
+    except Exception:
+        logger.exception("rival alert generation failed")
     return {"race": doc}
 
 
@@ -823,6 +867,178 @@ async def season_recap(year: Optional[int] = None, authorization: Optional[str] 
         logger.exception("recap narrative failed")
 
     return {"stats": stats, "narrative": narrative}
+
+
+# ---------- Workouts (Coach Mode) ----------
+class WorkoutCreate(BaseModel):
+    team_id: str
+    title: str
+    description: str
+    date: str
+    target_event: Optional[str] = None
+    target_pace: Optional[str] = None
+
+
+@api_router.post("/workouts")
+async def create_workout(body: WorkoutCreate, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    team = await db.teams.find_one({"team_id": body.team_id}, {"_id": 0})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    if team["owner_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Only the team owner (coach) can create workouts")
+    wo = {
+        "workout_id": uuid.uuid4().hex,
+        "team_id": body.team_id,
+        "coach_id": user["user_id"],
+        "title": body.title.strip()[:100],
+        "description": body.description.strip()[:1000],
+        "date": body.date,
+        "target_event": body.target_event,
+        "target_pace": body.target_pace,
+        "created_at": now_utc(),
+    }
+    await db.workouts.insert_one(wo.copy())
+    wo.pop("_id", None)
+    return {"workout": wo}
+
+
+@api_router.get("/workouts/team/{team_id}")
+async def list_team_workouts(team_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    member = await db.team_members.find_one({"team_id": team_id, "user_id": user["user_id"]})
+    if not member:
+        raise HTTPException(status_code=403, detail="Not a member of this team")
+    workouts = await db.workouts.find({"team_id": team_id}, {"_id": 0}).sort("date", -1).to_list(200)
+    return {"workouts": workouts}
+
+
+@api_router.get("/workouts/me")
+async def list_my_workouts(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    memberships = await db.team_members.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
+    team_ids = [m["team_id"] for m in memberships]
+    if not team_ids:
+        return {"workouts": []}
+    workouts = await db.workouts.find({"team_id": {"$in": team_ids}}, {"_id": 0}).sort("date", -1).to_list(200)
+    return {"workouts": workouts}
+
+
+@api_router.delete("/workouts/{workout_id}")
+async def delete_workout(workout_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    wo = await db.workouts.find_one({"workout_id": workout_id}, {"_id": 0})
+    if not wo:
+        raise HTTPException(status_code=404, detail="Workout not found")
+    if wo["coach_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Only the coach can delete")
+    await db.workouts.delete_one({"workout_id": workout_id})
+    return {"ok": True}
+
+
+@api_router.get("/teams/{team_id}/digest")
+async def team_digest(team_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    member = await db.team_members.find_one({"team_id": team_id, "user_id": user["user_id"]})
+    if not member:
+        raise HTTPException(status_code=403, detail="Not a member of this team")
+    members = await db.team_members.find({"team_id": team_id}, {"_id": 0}).to_list(200)
+    user_ids = [m["user_id"] for m in members]
+    since = now_utc() - timedelta(days=7)
+    week_races = await db.races.find(
+        {"user_id": {"$in": user_ids}, "created_at": {"$gte": since}},
+        {"_id": 0},
+    ).to_list(2000)
+    # per-user PRs (all-time) + per-user week race count
+    users_docs = await db.users.find({"user_id": {"$in": user_ids}}, {"_id": 0}).to_list(200)
+    user_map = {u["user_id"]: u for u in users_docs}
+    per_athlete = []
+    for uid in user_ids:
+        ur = [r for r in week_races if r["user_id"] == uid]
+        all_r = await db.races.find({"user_id": uid}, {"_id": 0}).to_list(1000)
+        prs: dict = {}
+        for r in all_r:
+            ev = r["event"]
+            if ev not in prs or r["time_seconds"] < prs[ev]["time_seconds"]:
+                prs[ev] = r["time_display"]
+        per_athlete.append({
+            "user_id": uid,
+            "name": user_map.get(uid, {}).get("name", "Unknown"),
+            "avatar_url": user_map.get(uid, {}).get("avatar_url"),
+            "week_race_count": len(ur),
+            "prs": prs,
+        })
+    per_athlete.sort(key=lambda a: a["week_race_count"], reverse=True)
+    return {
+        "week_race_count": len(week_races),
+        "athlete_count": len(user_ids),
+        "top_athletes": per_athlete[:20],
+    }
+
+
+# ---------- Rival Alerts ----------
+@api_router.get("/alerts/me")
+async def my_alerts(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    alerts = await db.rival_alerts.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    unread = sum(1 for a in alerts if not a.get("read"))
+    return {"alerts": alerts, "unread": unread}
+
+
+@api_router.post("/alerts/{alert_id}/read")
+async def read_alert(alert_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    await db.rival_alerts.update_one(
+        {"alert_id": alert_id, "user_id": user["user_id"]},
+        {"$set": {"read": True}},
+    )
+    return {"ok": True}
+
+
+@api_router.post("/alerts/read-all")
+async def read_all_alerts(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    await db.rival_alerts.update_many({"user_id": user["user_id"]}, {"$set": {"read": True}})
+    return {"ok": True}
+
+
+# ---------- Season Recap Video Script ----------
+@api_router.get("/recap/script")
+async def recap_script(authorization: Optional[str] = Header(None)):
+    """Returns a storyboard of 5-6 frames for the in-app animated Season Recap Story player."""
+    user = await get_current_user(authorization)
+    races = await db.races.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(2000)
+    if not races:
+        raise HTTPException(status_code=400, detail="Log races to unlock your recap.")
+    prs: dict = {}
+    for r in races:
+        ev = r["event"]
+        if ev not in prs or r["time_seconds"] < prs[ev]["time_seconds"]:
+            prs[ev] = r
+    # improvements
+    improvements = {}
+    for ev in prs.keys():
+        ev_races = sorted([r for r in races if r["event"] == ev], key=lambda x: x.get("date") or "")
+        if len(ev_races) >= 2:
+            delta = ev_races[0]["time_seconds"] - prs[ev]["time_seconds"]
+            if delta > 0:
+                improvements[ev] = round(delta, 2)
+    biggest = max(improvements.items(), key=lambda kv: kv[1]) if improvements else None
+    fastest_pr = min(prs.items(), key=lambda kv: kv[1]["time_seconds"]) if prs else None
+    frames = [
+        {"kind": "intro", "duration_ms": 2500, "headline": (user.get("name") or "YOUR").upper(), "subline": "SEASON RECAP"},
+        {"kind": "stat", "duration_ms": 2500, "big": str(len(races)), "label": "RACES RUN"},
+        {"kind": "stat", "duration_ms": 2500, "big": str(len(prs)), "label": "EVENTS COMPETED"},
+    ]
+    if biggest:
+        frames.append({"kind": "stat", "duration_ms": 3000, "big": f"-{biggest[1]:.1f}s", "label": f"{biggest[0]} PR DROP"})
+    if fastest_pr:
+        frames.append({"kind": "pr", "duration_ms": 3000, "event": fastest_pr[0], "time_display": fastest_pr[1]["time_display"], "label": "TOP PR"})
+    frames.append({"kind": "outro", "duration_ms": 2500, "headline": "STRONG SEASON.", "subline": "#TrackTrail"})
+    total = sum(f["duration_ms"] for f in frames)
+    return {"frames": frames, "total_ms": total}
 
 
 # ---------- Object storage ----------

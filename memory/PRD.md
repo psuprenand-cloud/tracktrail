@@ -16,7 +16,9 @@ Athletes ages 11–18 (grades 6–12). Age-appropriate UI. Parents may co-manage
 - **Goals & Trajectory**: enter target time & date, see 7-point linear trajectory chart.
 - **AI Recruitment Forecast**: Claude Sonnet 5 returns D1/D2/D3 fit %, tier, example schools, next milestone.
 - **Team Roster**: create a team (6-char code), teammates join with the code, everyone's PRs compared side-by-side per event.
-- **Season Recap**: aggregate season stats (races, events, PR improvements) + AI-written headline/body, wrapped in a shareable card that exports via the native share sheet.
+- **Coach Mode**: team owner can flip their role to Coach in Edit Profile; unlocks a Coach dashboard with a weekly digest (per-athlete race counts + PRs) and workout planning (title / description / date / target event & pace).
+- **Rival Alerts**: when someone in your county + gender + event runs faster than your PR, an in-app alert appears with an unread badge on Home. Real push needs a native build.
+- **Season Recap**: aggregate season stats + AI-written headline/body wrapped in a shareable card, plus a **Recap Story** — an animated 15-second in-app player (tap to skip, hold to pause) you can screen-record and post to Instagram Stories. Native MP4 export needs a future ffmpeg module.
 - **Share to Instagram / Facebook**: native share sheet with selfie & auto-generated caption.
 
 ## Data sources

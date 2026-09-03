@@ -32,15 +32,18 @@ export default function Home() {
   const [races, setRaces] = useState<PR[]>([]);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
 
   const load = useCallback(async () => {
     try {
-      const [prRes, raceRes] = await Promise.all([
+      const [prRes, raceRes, alertsRes] = await Promise.all([
         apiFetch("/prs/me"),
         apiFetch("/races/me"),
+        apiFetch("/alerts/me").catch(() => ({ unread: 0 })),
       ]);
       setPrs(prRes.prs || {});
       setRaces(raceRes.races || []);
+      setUnreadAlerts(alertsRes.unread || 0);
       if (user?.avatar_url) {
         setAvatarUri(await fileUrlWithToken(user.avatar_url));
       } else {
@@ -73,15 +76,27 @@ export default function Home() {
               {user?.grade ? `Grade ${user.grade}` : "Set your grade"} · {user?.school || "Add your school"}
             </Text>
           </View>
-          <Pressable onPress={() => router.push("/profile")} testID="home-avatar">
-            {avatarUri ? (
-              <Image source={avatarUri} style={styles.avatar} contentFit="cover" />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                <Ionicons name="person" size={22} color={theme.color.onSurfaceSecondary} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Pressable onPress={() => router.push("/alerts")} hitSlop={10} testID="home-alerts">
+              <View>
+                <Ionicons name="notifications" size={24} color={theme.color.onSurface} />
+                {unreadAlerts > 0 && (
+                  <View style={styles.alertBadge}>
+                    <Text style={styles.alertBadgeText}>{unreadAlerts > 9 ? "9+" : unreadAlerts}</Text>
+                  </View>
+                )}
               </View>
-            )}
-          </Pressable>
+            </Pressable>
+            <Pressable onPress={() => router.push("/profile")} testID="home-avatar">
+              {avatarUri ? (
+                <Image source={avatarUri} style={styles.avatar} contentFit="cover" />
+              ) : (
+                <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                  <Ionicons name="person" size={22} color={theme.color.onSurfaceSecondary} />
+                </View>
+              )}
+            </Pressable>
+          </View>
         </View>
 
         {/* Link online profile prompt */}
@@ -226,6 +241,18 @@ export default function Home() {
             <Text style={styles.miniSub}>AI-written shareable highlight card</Text>
           </Pressable>
         </View>
+        <View style={styles.twoCol}>
+          <Pressable style={styles.miniCard} onPress={() => router.push("/coach")} testID="home-coach-card">
+            <Ionicons name="school" size={22} color={theme.color.brand} />
+            <Text style={styles.miniTitle}>Coach Mode</Text>
+            <Text style={styles.miniSub}>Digest + workout planning</Text>
+          </Pressable>
+          <Pressable style={styles.miniCard} onPress={() => router.push("/recap-story")} testID="home-recap-story-card">
+            <Ionicons name="play" size={22} color={theme.color.brand} />
+            <Text style={styles.miniTitle}>Recap Story</Text>
+            <Text style={styles.miniSub}>15-sec animated for Stories</Text>
+          </Pressable>
+        </View>
         {(user?.milesplit_url || user?.athletic_net_url) ? (
           <Pressable style={styles.importCta} onPress={() => router.push("/import")} testID="home-import-cta">
             <Ionicons name="cloud-download" size={20} color={theme.color.onBrand} />
@@ -348,4 +375,13 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
   },
   importText: { color: theme.color.onBrand, fontWeight: "900", letterSpacing: 1, fontSize: 12 },
+  alertBadge: {
+    position: "absolute", top: -6, right: -6,
+    minWidth: 18, height: 18, borderRadius: 9,
+    backgroundColor: theme.color.brand,
+    paddingHorizontal: 4,
+    alignItems: "center", justifyContent: "center",
+    borderWidth: 2, borderColor: theme.color.surface,
+  },
+  alertBadgeText: { color: theme.color.onBrand, fontSize: 10, fontWeight: "900" },
 });

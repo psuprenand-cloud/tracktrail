@@ -29,6 +29,7 @@ export default function EditProfile() {
   const [state, setState] = useState(user?.state || "");
   const [region, setRegion] = useState(user?.region || "");
   const [gender, setGender] = useState<string | undefined>(user?.gender);
+  const [role, setRole] = useState<string>(user?.role || "athlete");
   const [milesplit, setMilesplit] = useState(user?.milesplit_url || "");
   const [athleticNet, setAthleticNet] = useState(user?.athletic_net_url || "");
   const [strava, setStrava] = useState(user?.strava_url || "");
@@ -42,7 +43,7 @@ export default function EditProfile() {
       await apiFetch("/users/me", {
         method: "PUT",
         body: JSON.stringify({
-          name, grade, school, county, state, region, gender,
+          name, grade, school, county, state, region, gender, role,
           milesplit_url: milesplit, athletic_net_url: athleticNet, strava_url: strava,
         }),
       });
@@ -90,6 +91,23 @@ export default function EditProfile() {
                 testID={`edit-gender-${g.id}`}
               >
                 <Text style={[styles.genderText, gender === g.id && { color: theme.color.onBrand }]}>{g.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.label}>ROLE</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {[
+              { id: "athlete", label: "Athlete" },
+              { id: "coach", label: "Coach" },
+            ].map((r) => (
+              <Pressable
+                key={r.id}
+                style={[styles.gender, role === r.id && styles.genderActive]}
+                onPress={() => setRole(r.id)}
+                testID={`edit-role-${r.id}`}
+              >
+                <Text style={[styles.genderText, role === r.id && { color: theme.color.onBrand }]}>{r.label}</Text>
               </Pressable>
             ))}
           </View>

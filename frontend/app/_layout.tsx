@@ -48,6 +48,9 @@ function AuthGate() {
       <Stack.Screen name="import" options={{ presentation: "modal" }} />
       <Stack.Screen name="team" />
       <Stack.Screen name="recap" options={{ presentation: "modal" }} />
+      <Stack.Screen name="recap-story" options={{ presentation: "fullScreenModal" }} />
+      <Stack.Screen name="coach" />
+      <Stack.Screen name="alerts" />
     </Stack>
   );
 }

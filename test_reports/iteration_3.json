@@ -1,0 +1,46 @@
+{
+  "summary": "Ran iteration-3 backend suite covering Coach Mode workouts, Team Digest, Rival Alerts (fire/no-fire/read/read-all) and Season Recap Video Script. 18/18 tests passing in 3.25s against the public EXPO_PUBLIC_BACKEND_URL. Rival user seeded directly into MongoDB (user_test_rival_iter3, Miami-Dade, M, 1600m PR 5:30.00). Rival-alert generation correctly fires when primary posts faster than the rival's PR and stays silent when slower. Recap script returns 5-6 storyboard frames with intro→stats→outro, non-zero total_ms, and 400 for a user with no races. Iteration-1 and iteration-2 suites were NOT re-run (per spec).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/races -> _generate_rival_alerts", "issue": "Rival alerts are inserted synchronously inside the create_race handler and iterate every county+gender user (async for + per-user races.find). At scale this becomes O(N) blocking work on the hot path. Consider moving to a background task and adding an index on races.(user_id, event, time_seconds)."},
+      {"endpoint": "POST /api/races -> _generate_rival_alerts", "issue": "Reads logger before it is defined at module scope — logger is set at line ~1205, but _generate_rival_alerts references it earlier. Currently harmless because the function is only *called* after startup, but a code-time NameError would surface if the exception path fired during import; move logger init to top of file."},
+      {"endpoint": "GET /api/teams/{team_id}/digest", "issue": "N+1 pattern: does a separate races.find for every member to compute PRs. Fine for a small team but should batch with a single $in aggregation once teams grow."},
+      {"endpoint": "GET /api/recap/script", "issue": "Never persists the storyboard and never uses the LLM — this is fine (deterministic) but the endpoint name /recap/script alongside /recap/me (which does call Claude) is easy to confuse. Consider renaming to /recap/storyboard or documenting the split."},
+      {"endpoint": "DELETE /api/workouts/{id}", "issue": "Uses coach_id equality only; if team ownership is ever transferred, the original coach can still delete their old workouts. Acceptable for MVP."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter3_coach_alerts_recap.py",
+    "/app/test_reports/pytest/iter3_results.xml"
+  ],
+  "action_items": [
+    "Optional: move rival-alert generation off the create_race hot path (fastapi BackgroundTasks or a queue).",
+    "Optional: move `logger = logging.getLogger(__name__)` to the top of server.py so early-defined helpers can reference it safely.",
+    "Optional: consider blocking the team owner from being the source of *their own* rival alerts across teams (currently rival-alert generation is county/gender-based, not team-based — a teammate whose PR is beaten will still be pinged; product decision).",
+    "server.py is now ~1041 lines — exceeds the 700-line threshold. Split into modules: auth, races, teams, workouts, alerts, recap, imports, ai, storage."
+  ],
+  "critical_code_review_comments": [
+    "server.py length is 1041 lines — split into feature modules.",
+    "_generate_rival_alerts uses `async for other in db.users.find(filt)` and then per-user races.find(...).sort().to_list(1) — O(N) Mongo round-trips per race POST. Add an aggregation pipeline or precomputed PR cache per (user_id, event).",
+    "Workout title/description are trimmed to 100/1000 chars via slicing (silent truncation). Consider validating with Pydantic constraints and returning 400 on overflow so clients can inform the user.",
+    "team_digest ignores workouts entirely — the spec calls this a 'coach digest' but workouts logged in the past week are not surfaced. If PM intends 'digest' to include workouts_this_week, extend the payload.",
+    "recap_script hard-codes durations (2500-3000 ms). No way for the client to tune total video length. Fine for MVP but noted."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter3_coach_alerts_recap.py (new)",
+    "/app/test_reports/pytest/iter3_results.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "N/A (backend-only run)"},
+  "seed_data_creation": "Reused iteration-1 primary user (user_test_abc123 / test-token-abc, Miami-Dade, M). Seeded via pymongo: (1) rival user user_test_rival_iter3 (test-token-rival-iter3) with county=Miami-Dade, gender=M, and a single 1600m race at 5:30.00 (330s). (2) Outsider user user_test_outsider_iter3 (test-token-outsider-iter3) with no team membership and no races, used for 403/400 negative paths. Test-created races/alerts/workouts/teams (all prefixed TEST_) and the rival+outsider users+sessions are cleaned in module teardown; the primary user's iter1/iter2 races are left untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration-3 test file is /app/backend/tests/test_iter3_coach_alerts_recap.py. It loads BOTH /app/backend/.env and /app/frontend/.env (BASE_URL comes from EXPO_PUBLIC_BACKEND_URL). Run WITHOUT xdist (pytest -o addopts=\"\") because the tests share module-level _state and rely on test-order. Rival token = test-token-rival-iter3 (Miami-Dade, M, 1600m PR 5:30). Outsider token = test-token-outsider-iter3 (Broward, no team, no races). If iteration-1 test suite is re-run first it wipes primary user's races — this iter3 fixture will re-seed one 800m race for the recap script if needed. No LLM calls are made in iter3 (recap/script is deterministic), so runtime is <5s.",
+  "rca_of_issue": "N/A — all endpoints returned the expected status codes and payload shapes. The rival-alert cross-user flow was validated end-to-end: SLOWER race (6:00) produced 0 alerts; FASTER race (4:30) produced exactly 1 alert on the rival user with rival_name='Test Runner', event='1600m', rival_time_display='4:30.00', your_time_display='5:30.00', read=False; a second faster race (4:20) produced another unread alert which was cleared by POST /api/alerts/read-all."
+}

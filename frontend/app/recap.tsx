@@ -169,6 +169,11 @@ export default function Recap() {
           <Ionicons name="share-social" size={18} color={theme.color.onBrand} />
           <Text style={styles.shareText}>SHARE MY RECAP</Text>
         </Pressable>
+
+        <Pressable style={styles.playBtn} onPress={() => router.push("/recap-story")} testID="recap-play-story">
+          <Ionicons name="play-circle" size={18} color={theme.color.onSurface} />
+          <Text style={styles.playText}>PLAY AS STORY</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -220,6 +225,13 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
   },
   shareText: { color: theme.color.onBrand, fontWeight: "900", letterSpacing: 1 },
+  playBtn: {
+    height: 52, borderRadius: theme.radius.md,
+    backgroundColor: theme.color.surfaceSecondary, borderWidth: 1, borderColor: theme.color.border,
+    marginTop: theme.spacing.sm,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+  },
+  playText: { color: theme.color.onSurface, fontWeight: "900", letterSpacing: 1 },
   back: { marginTop: 16, paddingHorizontal: 18, height: 44, borderRadius: theme.radius.md, backgroundColor: theme.color.brand, alignItems: "center", justifyContent: "center" },
   backText: { color: theme.color.onBrand, fontWeight: "900", letterSpacing: 1 },
 });

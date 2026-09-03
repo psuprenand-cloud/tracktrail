@@ -19,6 +19,7 @@ type User = {
   state?: string;
   region?: string;
   gender?: string;
+  role?: string;
   milesplit_url?: string;
   athletic_net_url?: string;
   strava_url?: string;
